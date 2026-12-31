@@ -117,7 +117,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 if(firebaseConfig.apiKey==='INCOLLA')$('msg').textContent='Manca la configurazione Firebase in index.html.';
 else{const app=initializeApp(firebaseConfig);
  const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence]});
- db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+ db=initializeFirestore(app,{experimentalAutoDetectLongPolling:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
  $('login').onsubmit=e=>{e.preventDefault();$('msg').textContent='Accesso in corso…';
   signInWithEmailAndPassword(auth,$('mail').value,$('pw').value).catch(x=>$('msg').textContent=x.code==='auth/network-request-failed'?'Sei offline. Per il primo accesso serve la rete.':'Accesso non riuscito. Controlla email e password.')};
  onAuthStateChanged(auth,u=>{if(unsub)unsub();unsub=null;ready=false;S=empty();draw();$('login').hidden=!!u;
