@@ -125,5 +125,5 @@ else{const app=initializeApp(firebaseConfig);
   $('msg').textContent='Carico i tuoi progressi…';ref=doc(db,'users',u.uid,'goals','state');
   unsub=onSnapshot(ref,{includeMetadataChanges:true},s=>{if(!s.exists()&&s.metadata.fromCache)return;
    S=Object.assign(empty(),s.data());if(!ready)$('msg').textContent='';ready=true;draw()},
-   ()=>{ready=false;$('msg').textContent='Non riesco a leggere i progressi. Ricarica la pagina.'})})}
+   err=>{ready=false;$('msg').textContent='Errore lettura: '+(err?.code||err?.message||'sconosciuto')})})
 </script></body></html>
