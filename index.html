@@ -30,11 +30,13 @@ progress{width:100%;height:6px;accent-color:var(--red)}
 .m{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.m span{grid-column:1/-1;font-weight:600}
 .d{aspect-ratio:1;border-radius:50%;padding:0;font-size:10px;color:var(--dim)}.d.on{background:var(--red);border-color:var(--red);color:#fff}
 li{margin-bottom:6px}#msg{color:var(--dim)}
+button{touch-action:manipulation}.d:disabled{opacity:.3}#today.on{background:var(--red);border-color:var(--red);color:#fff}
 </style></head><body><main>
 <h1>2027. ANNO DEI 21.</h1>
 <p>Oggi hai fatto quello che avevi detto?</p>
-<div id="msg">Carico i tuoi progressi…</div>
-<form id="login" class="row" hidden><input id="mail" type="email" placeholder="Email" aria-label="Email" autocomplete="username" required style="flex:1;width:auto"><input id="pw" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required style="flex:1;width:auto"><button>Accedi</button></form>
+<div id="msg"></div>
+<button id="today" style="width:100%;min-height:48px;margin-top:8px"></button>
+<p id="week" aria-live="polite"></p>
 <h2>Scadenze</h2>
 <ul>
 <li><b>7 gennaio:</b> abbassare i limiti di tempo sul telefono.</li>
@@ -48,13 +50,14 @@ li{margin-bottom:6px}#msg{color:var(--dim)}
 <h2>Mattina, alle 6 come alle 10</h2>
 <ol><li>Una sola sveglia, lontana dal letto.</li><li>In piedi e luce accesa.</li><li>Acqua in faccia e un bicchiere d’acqua.</li><li>Niente social finché non sei vestito.</li></ol>
 <h2>Bingo</h2>
+<button id="mod">Modifica caselle bianche</button>
 <div id="grid"></div>
 <p>Tocca una casella per timbrarla. Tocca una casella vuota per scriverci un obiettivo. Le ★ si sbloccano il 25 dicembre 2027.</p>
 <div id="edit" class="row" hidden><input id="txt" maxlength="60" style="flex:1" aria-label="Nuovo obiettivo"><button id="ok">Salva obiettivo</button></div>
 <h2>Contatori</h2><div id="count"></div>
 <h2>Domenica, 15 minuti</h2>
 <ol><li>Aggiorna contatori e pallini.</li><li>Cosa ho saltato, e perché?</li><li>Quando faccio allenamenti, ripasso e progetto la prossima settimana?</li><li>Premi +1 su “Recap settimanali”.</li></ol>
-<h2>Pallini rossi</h2><p>Un tocco per ogni giorno in cui ti alleni, forza o corsa. <b id="tot"></b></p><div id="cal"></div>
+<h2>Pallini rossi</h2><p>Un tocco per ogni giorno in cui ti alleni, forza o corsa. Si parte il 4 gennaio. <b id="tot"></b></p><div id="cal"></div>
 <h2>Regole</h2>
 <ul>
 <li><b>Settimana completa:</b> 2 allenamenti di forza e 1 corsa. Un mese completo sono 4 settimane di fila.</li>
@@ -65,22 +68,12 @@ li{margin-bottom:6px}#msg{color:var(--dim)}
 <li><b>Cibo:</b> niente dieta ferrea. Proteine a ogni pasto e almeno una schiscetta al giorno nei giorni di uni.</li>
 <li><b>Telefono:</b> i blocchi ci sono già. Non li disattivi.</li>
 </ul>
+<h2>Backup</h2>
+<p>I progressi stanno solo su questo telefono. Salva una copia ogni domenica.</p>
+<button id="exp">Esporta</button> <button id="imp">Importa</button><input id="file" type="file" accept=".json,application/json" hidden>
+<p id="last"></p>
 </main>
-<script type="module">
-import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
-import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,signInWithEmailAndPassword,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,onSnapshot,increment} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
-
-// INCOLLA QUI i valori presi dalla console Firebase
-const firebaseConfig = {
-  apiKey: "AIzaSyDHLtLtjXLpCCmuQ_J724jQQgzcIQjGHz8",
-  authDomain: "goals2027-166a1.firebaseapp.com",
-  projectId: "goals2027-166a1",
-  storageBucket: "goals2027-166a1.firebasestorage.app",
-  messagingSenderId: "1013101649313",
-  appId: "1:1013101649313:web:bf723694103989de4d3fe0"
-};
-
+<script>
 const G=["1ª settimana di allenamento completa","","Limiti telefono entro il 7/1, rispettati 30 giorni","1° mese di allenamento completo","Sessione invernale: target raggiunto",
 "500 € investiti entro marzo","Piano cibo entro marzo + 4 settimane di schiscette","30 giorni di fila senza rimandare la sveglia","","100 km di corsa entro giugno",
 "","Sessione estiva: target raggiunto","1.000 € investiti entro giugno","8 settimane di fila con 4 ore di ripasso","Vacanza organizzata e fatta",
@@ -88,42 +81,50 @@ const G=["1ª settimana di allenamento completa","","Limiti telefono entro il 7/
 "★ A lezione con costanza tutto l’anno","★ 45 recap su 52","★ Tutte le scadenze rispettate","★ 12 versamenti, zero ritiri",""];
 const C=[["km","Km di corsa",100],["eur","Euro investiti",1000],["ore","Ore sul progetto extra",100],["conc","Concerti",3,1],["rip","Settimane di fila di ripasso (4 ore)",8,1],["sve","Giorni di fila senza rimandare la sveglia",30,1],["tel","Giorni di fila rispettando i blocchi",30,1],["rec","Recap settimanali",45,1]];
 const empty=()=>({t:{},n:{},d:{},v:{},dep:{}});
-let S=empty(),ref=null,sel=null,ready=false,unsub=null,db=null;
+let S=empty(),sel=null,editing=false;
+try{S=Object.assign(empty(),JSON.parse(localStorage.getItem('g27')))}catch(e){}
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-// scrive solo il campo cambiato
-function write(patch){if(!ready)return;setDoc(ref,patch,{merge:true}).catch(()=>$('msg').textContent='Salvataggio non riuscito. Ricarica la pagina e riprova.')}
-const cells=G.map((g,i)=>{const b=el('button','cell');$('grid').append(b);b.onclick=()=>{if(!ready)return;const name=g||S.n[i];
- if(!name){sel=i;$('edit').hidden=false;$('txt').focus();return}
- if(name[0]==='★'&&new Date()<new Date(2027,11,25)){$('msg').textContent='Troppo presto. Questa te la guadagni a fine anno.';return}
- write({t:{[i]:!S.t[i]}})};return b});
-$('ok').onclick=()=>{const v=$('txt').value.trim();if(!v||!ready)return;write({n:{[sel]:v}});$('txt').value='';$('edit').hidden=true};
+function save(){draw();try{localStorage.setItem('g27',JSON.stringify(S));$('msg').textContent=''}catch(e){$('msg').textContent='Salvataggio non riuscito.'}}
+const cells=G.map((g,i)=>{const b=el('button','cell');$('grid').append(b);b.onclick=()=>{const name=g||S.n[i];
+ if(!g&&(editing||!name)){sel=i;$('edit').hidden=false;$('txt').value=name||'';$('txt').focus();return}
+ if(name[0]==='★'&&new Date()<new Date(2027,11,25)){$('msg').textContent='Troppo presto. Questa te la guadagni a fine anno.';$('msg').scrollIntoView({block:'center'});return}
+ S.t[i]=!S.t[i];save()};return b});
+$('ok').onclick=()=>{const v=$('txt').value.trim();S.n[sel]=v;if(!v)delete S.t[sel];$('edit').hidden=true;save()};
+$('mod').onclick=()=>{editing=!editing;$('mod').textContent=editing?'Fine modifica':'Modifica caselle bianche';if(!editing)$('edit').hidden=true};
 const num=k=>Math.max(0,Math.round((S.v[k]||0)*10)/10);
 const rows=C.map(([k,label,max,one])=>{const r=el('div','row'),name=el('b',0,label),out=el('span'),bar=el('progress');bar.max=max;r.append(name,out);
- const add=v=>{if(!ready||!v)return;v=Math.max(v,-num(k));if(!v)return;const patch={v:{[k]:increment(v)}};
-  if(k==='eur'){const t=new Date(),m=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');patch.dep={[m]:increment(v)}}write(patch)};
- if(one){const p=el('button',0,'+1'),z=el('button',0,'Azzera');let armed=0;p.onclick=()=>add(1);
-  z.onclick=()=>{if(!armed){armed=1;z.textContent='Confermi?';setTimeout(()=>{armed=0;z.textContent='Azzera'},3000);return}armed=0;z.textContent='Azzera';write({v:{[k]:0}})};r.append(p,z)}
- else{const i=el('input'),p=el('button',0,'Aggiungi');i.type='number';i.step='any';i.setAttribute('aria-label',label);p.onclick=()=>{if(!ready)return;add(parseFloat(i.value));i.value=''};r.append(i,p)}
+ const add=v=>{if(!v)return;v=Math.max(v,-num(k));S.v[k]=Math.round((num(k)+v)*10)/10;
+  if(k==='eur'){const t=new Date(),m=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');
+   if(v>0)S.dep[m]=(S.dep[m]||0)+v;else{let left=-v;for(const x of Object.keys(S.dep).sort().reverse()){const q=Math.min(left,Math.max(0,S.dep[x]));S.dep[x]-=q;left-=q}}}save()};
+ if(one){const p=el('button',0,'+1'),q=el('button',0,'−1'),z=el('button',0,'Azzera');let armed=0;p.onclick=()=>add(1);q.onclick=()=>add(-1);
+  z.onclick=()=>{if(!armed){armed=1;z.textContent='Confermi?';setTimeout(()=>{armed=0;z.textContent='Azzera'},3000);return}armed=0;z.textContent='Azzera';S.v[k]=0;save()};r.append(p,q,z)}
+ else{const i=el('input'),p=el('button',0,'Aggiungi'),q=el('button',0,'Togli');i.type='number';i.inputMode='decimal';i.step='any';i.min=0;i.setAttribute('aria-label',label);
+  const go=n=>{add(n*Math.abs(parseFloat(i.value)||0));i.value=''};p.onclick=()=>go(1);q.onclick=()=>go(-1);r.append(i,p,q)}
  r.append(bar);$('count').append(r);return()=>{const v=num(k);bar.value=v;out.textContent=v+' / '+max+(k==='eur'?' · versamenti '+Object.keys(S.dep).filter(m=>m>='2027'&&S.dep[m]>0).length+' / 12':'')}});
 const days={};
 'Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre'.split(' ').forEach((n,m)=>{const box=el('div','m');box.append(el('span',0,n));
  const first=(new Date(2027,m,1).getDay()+6)%7;
- for(let d=1;d<=new Date(2027,m+1,0).getDate();d++){const k=(m+1)+'-'+d,b=el('button','d',d);if(d===1)b.style.gridColumnStart=first+1;b.onclick=()=>write({d:{[k]:!S.d[k]}});days[k]=b;box.append(b)}$('cal').append(box)});
+ for(let d=1;d<=new Date(2027,m+1,0).getDate();d++){const k=(m+1)+'-'+d,b=el('button','d',d);if(d===1)b.style.gridColumnStart=first+1;b.disabled=m===0&&d<4;b.onclick=()=>toggle(k);days[k]=b;box.append(b)}$('cal').append(box)});
 function draw(){cells.forEach((b,i)=>{const n=G[i]||S.n[i];b.textContent=n||'da scrivere';b.classList.toggle('empty',!n);b.classList.toggle('on',!!S.t[i]);b.setAttribute('aria-pressed',!!S.t[i])});
  rows.forEach(f=>f());for(const k in days)days[k].classList.toggle('on',!!S.d[k]);
- $('tot').textContent=Object.values(S.d).filter(Boolean).length+' / 120'}
+ $('tot').textContent=Object.values(S.d).filter(Boolean).length+' / 120';
+ const now=new Date(),key=x=>(x.getMonth()+1)+'-'+x.getDate(),on=x=>x.getFullYear()===2027&&x>=new Date(2027,0,4);
+ const active=on(now),done=active&&!!S.d[key(now)];$('today').disabled=!active;$('today').classList.toggle('on',done);
+ $('today').textContent=done?'✓ Allenato oggi · tocca per annullare':active?'Oggi mi sono allenato':'Si parte il 4 gennaio';
+ let n=0;for(let i=0;i<7;i++){const x=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7+i);if(on(x)&&S.d[key(x)])n++}
+ $('week').textContent=active?'Questa settimana: '+n+' / 3 allenamenti':'';
+ $('last').textContent=S.backup?'Ultimo backup: '+Math.max(0,Math.floor((Date.now()-S.backup)/864e5))+' giorni fa':'Nessun backup ancora.'}
+function toggle(k){S.d[k]=!S.d[k];save()}
+$('today').onclick=()=>{const t=new Date();toggle((t.getMonth()+1)+'-'+t.getDate())};
+document.addEventListener('visibilitychange',draw);
+$('exp').onclick=async()=>{const now=Date.now(),f=new File([JSON.stringify({...S,backup:now})],'backup-2027.json',{type:'application/json'});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+  else{const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}S.backup=now;save()}catch(e){}};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;
+ try{const x=JSON.parse(await f.text());if(!x||!x.t||!x.d||!x.v)throw 0;
+  if(confirm('Sostituire i progressi attuali con questo backup?')){S=Object.assign(empty(),x);save()}}catch(e){$('msg').textContent='File di backup non valido.';$('msg').scrollIntoView()}$('file').value=''};
 draw();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
-if(firebaseConfig.apiKey==='INCOLLA')$('msg').textContent='Manca la configurazione Firebase in index.html.';
-else{const app=initializeApp(firebaseConfig);
- const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence]});
- db=initializeFirestore(app,{experimentalAutoDetectLongPolling:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
- $('login').onsubmit=e=>{e.preventDefault();$('msg').textContent='Accesso in corso…';
-  signInWithEmailAndPassword(auth,$('mail').value,$('pw').value).catch(x=>$('msg').textContent=x.code==='auth/network-request-failed'?'Sei offline. Per il primo accesso serve la rete.':'Accesso non riuscito. Controlla email e password.')};
- onAuthStateChanged(auth,u=>{if(unsub)unsub();unsub=null;ready=false;S=empty();draw();$('login').hidden=!!u;
-  if(!u){$('msg').textContent='Accedi per vedere i tuoi progressi.';return}
-  $('msg').textContent='Carico i tuoi progressi…';ref=doc(db,'users',u.uid,'goals','state');
-  unsub=onSnapshot(ref,{includeMetadataChanges:true},s=>{if(!s.exists()&&s.metadata.fromCache)return;
-   S=Object.assign(empty(),s.data());if(!ready)$('msg').textContent='';ready=true;draw()},
-   err=>{ready=false;$('msg').textContent='Errore lettura: '+(err?.code||err?.message||'sconosciuto')})})
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 </script></body></html>
